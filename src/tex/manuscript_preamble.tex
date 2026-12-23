@@ -1,0 +1,30 @@
+\usepackage{wdmmanuscript}
+\usepackage[colorlinks=true,allcolors=blue]{hyperref}
+\usepackage{fontawesome5}
+\usepackage[normalem]{ulem}
+\usepackage{mathtools}
+\usepackage{xcolor}
+\usepackage{orcidlink}
+\usepackage{showyourwork}
+
+\DeclareRobustCommand{\codelink}[1]{\,\href{#1}{\mbox{\scalebox{0.65}{\faGithub}}}}
+
+% Relax RevTeX's conservative float budget so figures settle near their
+% references instead of cascading to the end of the document.
+\setcounter{topnumber}{3}
+\setcounter{totalnumber}{5}
+\renewcommand{\topfraction}{0.9}
+\renewcommand{\textfraction}{0.08}
+\renewcommand{\floatpagefraction}{0.7}
+\renewcommand{\dbltopfraction}{0.9}
+\renewcommand{\dblfloatpagefraction}{0.7}
+
+% showyourwork parses each caption as a separate float. Keep the pairs
+% side by side in the actual two-column article.
+\makeatletter
+\ifdefined\syw@LogMessage
+  \newcommand{\nextfigure}{\end{figure*}\begin{figure*}[tp]}
+\else
+  \newcommand{\nextfigure}{\hfill}
+\fi
+\makeatother
