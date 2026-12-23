@@ -61,7 +61,7 @@ In its continuous setting, the Balian--Low theorem precludes a critically sample
 
 In this work we place particular emphasis on making the correspondence between the equations and their implementation explicit. We give a self-contained derivation of the forward and inverse transforms, describe the treatment of the DC and Nyquist channels, and set the normalization, phase and indexing conventions used by the implementation. The accompanying \package\ package provides NumPy and JAX backends so that the same transform can be used in conventional analyses and in differentiable inference workflows.
 
-We first fix notation and conventions in Sec.~\ref{sec:conventions}. Section~\ref{sec:wdm} develops the WDM transform, including the Meyer window, the basis functions and the packed coefficient layout. Section~\ref{sec:stats} discusses the WDM likelihood and inner product and the conditions under which the coefficients may be treated as approximately independent. Section~\ref{sec:code_package} describes the software, presents runtime and accuracy tests and compares frequency-domain and WDM-domain inference for resolved LISA galactic binaries. We conclude in Sec.~\ref{sec:conclusions}. Appendices~\ref{app:normality_condition} and~\ref{app:forward_derivation} contain the orthogonality proof and transform derivations. Appendix~\ref{app:stats} derives the WDM covariance matrix for stationary noise.
+We first fix notation and conventions in Sec.~\ref{sec:conventions}. Section~\ref{sec:wdm} develops the WDM transform, including the Meyer window, the basis functions and the packed coefficient layout. Section~\ref{sec:stats} discusses the WDM likelihood and inner product and the conditions under which the coefficients may be treated as approximately independent. Section~\ref{sec:code_package} describes the software and its performance. In Sec.~\ref{sec:lisa_gb} we compare Fourier and WDM likelihoods for simulated LISA observations of galactic binaries. We conclude in Sec.~\ref{sec:conclusions}. Appendices~\ref{app:normality_condition} and~\ref{app:forward_derivation} contain the orthogonality proof and transform derivations. Appendix~\ref{app:stats} derives the WDM covariance matrix for stationary noise.
 
 \subsection{Conventions}\label{sec:conventions}
 Consider a data stream consisting of $N$ uniformly sampled values of a real quantity $x$ at times $\{t_n\}_{n=0}^{N-1}$ for $t_n = t_0 + n\Delta t$ over a total observation time $T = N\Delta t$:
@@ -105,7 +105,7 @@ For $N$ real-valued time samples, we choose $N_t$ time bins and $N_f$ frequency 
 \begin{equation}\label{NtNf_def}
 N=N_t N_f\,.
 \end{equation}
-The channel centres have indices $m=0,\ldots,N_f$, from DC to Nyquist, and the time indices are $n=0,\ldots,N_t-1$. The lattice spacings are
+We index the time bins by \mbox{$n=0,\ldots,N_t-1$} and the frequency channels by $m=0,\ldots,N_f$, from DC to Nyquist. The grid spacings are
 \begin{align}\label{DTDF}
   \Delta T&=T/N_t=N_f\Delta t\,,\nonumber\\
   \Delta F&=f_{\rm max}/N_f=N_t\Delta f/2\,.
@@ -116,9 +116,7 @@ Consequently,
 \end{equation}
 Here $N$ and $\Delta t$ are fixed by the data. Once we choose $N_t$ (or equivalently $N_f$, $\Delta T$ or $\Delta F$), the grid is uniquely determined. For example, doubling $N_t$ halves the time spacing and doubles the frequency spacing.
 
-We take $N_t$ even so that adjacent channel centres are separated by an integer number $h=N_t/2$ of Fourier bins. The Wilson basis allows either parity of $N_f$~\cite{Necula_2012}. We choose even $N_f$ in the software so that DC and Nyquist share the same time indices. Neither dimension needs to be a power of two.
-
-We call each WDM basis function $g_{nm}$ an \emph{atom}. Figure~\ref{fig:wdm_transform}(a) shows two atoms in the time domain. Panel~(b) shows the magnitudes of their Fourier transforms, and panel~(c) marks the corresponding coefficients in the packed array.
+We take $N_t$ even so that adjacent channel centres are separated by an integer number $h=N_t/2$ of Fourier bins. The Wilson basis allows either parity of $N_f$~\cite{Necula_2012}. We choose even $N_f$ in the software so that DC and Nyquist share the same time indices.
 
 \begin{figure*}[tp]
     \centering
@@ -127,14 +125,16 @@ We call each WDM basis function $g_{nm}$ an \emph{atom}. Figure~\ref{fig:wdm_tra
         \textbf{WDM atoms and packed coefficients.} We use $N_t=12$, $N_f=8$, $A=1/3$ and $\Delta t=1$ in arbitrary units.
         \textbf{(a)}~Time-domain atoms $g_{nm}$ for two cells, $\alpha=(3,2)$ and $\beta=(9,5)$. The higher-frequency cell $\beta$ has a more rapidly oscillating atom. Dots mark samples and curves show periodic Fourier interpolation.
         \textbf{(b)}~Dots show $|\tilde g_{nm}[l]|$ at the non-negative Fourier bins. The shaded curves follow the Meyer window in Eq.~\protect\eqref{eq:DM_window_discrete}.
-        \textbf{(c)}~All $96$ coefficients of the packed array $W_{j,m}$ [Eq.~\protect\eqref{eq:packing}]. For $m=1,\ldots,7$, $j=n$ is the time index. The shading indicates the phase $C_{nm}$, and $\alpha$ and $\beta$ mark the atoms in (a) and (b). The arrows show the lattice spacings $\Delta T$ and $\Delta F$. The bottom row ($m=0$) alternates DC and Nyquist coefficients. Each pair shares the even time index shown by its subscripts.
+        \textbf{(c)}~All $96$ coefficients of the packed array $W_{j,m}$ [Eq.~\protect\eqref{eq:packing}]. For $m=1,\ldots,7$, $j=n$ is the time index. The shading indicates the phase $C_{nm}$, and $\alpha$ and $\beta$ mark the atoms in (a) and (b). The arrows show the grid spacings $\Delta T$ and $\Delta F$. The bottom row ($m=0$) alternates DC and Nyquist coefficients. Each pair shares the even time index shown by its subscripts.
     }
     \label{fig:wdm_transform}
 \end{figure*}
 
 \subsection{The WDM basis and its coefficients}
 
-We obtain each WDM coefficient by projecting the data $x[k]$ onto an atom $g_{nm}[k]$. To express this projection in the frequency domain, we first normalize the DFT in Eq.~\eqref{eq:dft-definition},
+We obtain each WDM coefficient by projecting the data $x[k]$ onto a basis function $g_{nm}[k]$, which we call an \emph{atom}. Figure~\ref{fig:wdm_transform} shows two atoms in the time domain (a), the magnitudes of their Fourier transforms (b) and the corresponding coefficients in the packed array (c).
+
+To express this projection in the frequency domain, we first normalize the DFT in Eq.~\eqref{eq:dft-definition},
 \begin{equation}\label{eq:unitary_dft}
  X[l]=\frac{\tilde x[l]}{\sqrt{N}}\,.
 \end{equation}
@@ -144,7 +144,7 @@ w_{nm}=\sum_{k=0}^{N-1}x[k]\,g_{nm}[k]
       =\sum_{l=-N/2}^{N/2-1}X[l]\,\tilde g^*_{nm}[l]\,.
 \codelink{https://github.com/pywavelet/wdm_transform/blob/v1.0.0/src/wdm_transform/transforms/xp_backend.py\#L141}
 \end{equation}
-For example, projecting the data onto the two atoms in Fig.~\ref{fig:wdm_transform}(a) gives the coefficients $w_{3,2}$ and $w_{9,5}$ marked by $\alpha$ and $\beta$ in panel~(c). The magnitude of each coefficient measures the strength of the corresponding pattern in the data.
+In Fig.~\ref{fig:wdm_transform}(c), $\alpha$ and $\beta$ mark $w_{3,2}$ and $w_{9,5}$, respectively. The magnitude of each coefficient measures the strength of the corresponding pattern in the data.
 
 Equations~\eqref{eq:gnm_full_discrete}--\eqref{eq:A_B_condition} give the Wilson basis functions $\tilde g_{nm}$ and the Meyer window $\tilde\varphi$ in closed form for all channels~\cite{Necula_2012}.
 \begin{widetext}
@@ -169,7 +169,7 @@ B&=1-2A\,,\qquad 0<A<1/2\,.\label{eq:A_B_condition}
 \end{widetext}
 The frequency localization of the WDM atoms is illustrated in Fig.~\ref{fig:wdm_transform}(b). A single window shape is shifted across frequency to define the channel index $m$. In Eq.~\eqref{eq:DM_window_discrete}, $A$ is the half-width of the flat part of the window and $B$ is the width of the cosine taper.\footnote{In the software, the default is $A=B=1/3$.} Since $A+B=1-A<1$, only neighbouring channels overlap. In the overlap region the squared windows add to a constant (Appendix~\ref{app:normalization_Meyer}).
 
-Frequency indices are taken modulo $N$, with the argument of $\tilde\varphi$ reduced to $[-N/2,N/2)$. The two lobes in Eq.~\eqref{eq:gnm_full_discrete} ensure Hermitian symmetry, so $g_{nm}$ and $w_{nm}$ are real. The factor $(-1)^{nm}$ fixes the phase relative to the centre of each channel. Indeed, for $l=mh+s$,
+Frequency indices are taken modulo $N$, with the argument of $\tilde\varphi$ reduced to $[-N/2,N/2)$. Under $l\to-l$, the two shifted windows in Eq.~\eqref{eq:gnm_full_discrete} exchange places, so $\tilde g_{nm}[-l]=\tilde g_{nm}^*[l]$. Hence $g_{nm}$ and $w_{nm}$ are real. The factor $(-1)^{nm}$ fixes the phase relative to the centre of each channel. Indeed, for $l=mh+s$,
 $(-1)^{nm}e^{-2\pi i n l/N_t}=e^{-2\pi i n s/N_t}$.
 
 At DC and Nyquist the two windows coincide because $mh\equiv-mh$ modulo $N$. Writing $s=l-mh$ and using $C_{nm}+C_{nm}^*=2\mathrm{Re}(C_{nm})$ gives
@@ -214,9 +214,7 @@ Equation~\eqref{wnm_def} defines one coefficient at a time. We can compute all t
 \end{equation}
 This is an unnormalised inverse DFT of length $N_t$. For bins ordered as in Eq.~\eqref{eq:xm_def}, apply \texttt{ifftshift} to put $s=0$ first, then multiply the output of NumPy's \texttt{ifft} by $N_t$. Omitting the shift introduces a factor of $(-1)^n$. The package places $s=0$ first when assembling each channel.
 
-The final step depends on whether the two lobes in Eq.~\eqref{eq:gnm_full_discrete} are distinct or coincide.
-
-In an \emph{interior channel} ($0<m<N_f$), the lobes lie at opposite frequencies. Since the data are real, $X[-l]=X^*[l]$ and the two lobes make complex conjugate contributions to Eq.~\eqref{wnm_def}. Adding them gives (Appendix~\ref{app:forward_derivation})
+In an \emph{interior channel} ($0<m<N_f$), the windows are centred at opposite frequencies. Since the data are real, $X[-l]=X^*[l]$ and the two terms make complex conjugate contributions to Eq.~\eqref{wnm_def}. Adding them gives (Appendix~\ref{app:forward_derivation})
 \begin{equation}\label{eq:wnm_compact}
  w_{nm}=\sqrt{2}\,\mathrm{Re}\!\left[C_{nm}^* X_m[n]\right]\,.
 \end{equation}
@@ -229,7 +227,7 @@ The phase factor in Eq.~\eqref{eq:c_nm_def} selects the real or imaginary part o
 \end{equation}
 For example, a sinusoid at the channel centre $m\Delta F$ contributes only at $s=0$ in Eq.~\eqref{eq:xm_def}. Then $X_m[n]=X[mh]\tilde\varphi[0]$ for every $n$. Two consecutive real coefficients therefore give both parts of the complex Fourier amplitude, up to a common scale, and determine the phase of the sinusoid. Between channel centres, the phase information can be spread over several channels.
 
-At \emph{DC and Nyquist} ($m=0,N_f$), the lobes coincide and $X_m[n]$ is real. For even $N_f$, Eq.~\eqref{eq:g_edge} gives $w_{nm}=X_m[n]$ at both edges for even $n$. Pairing Fourier bins on either side of the channel centre gives
+At \emph{DC and Nyquist} ($m=0,N_f$), the windows coincide and $X_m[n]$ is real. For even $N_f$, Eq.~\eqref{eq:g_edge} gives $w_{nm}=X_m[n]$ at both edges for even $n$. Pairing Fourier bins on either side of the channel centre gives
 \begin{align}
  w_{n0}&=X[0]\tilde\varphi[0]\nonumber\\
  &\quad+2\,\mathrm{Re}\sum_{s=1}^{h-1}X[s]\tilde\varphi[s]e^{2\pi i ns/N_t}\,,\label{eq:wn0}\\
@@ -267,7 +265,7 @@ Overlapping contributions add, $X[l]=\sum_{m=0}^{N_f}Y_m[l]$. Hermitian symmetry
 
 \begin{figure*}[t]
   \centering
-  \includegraphics[width=\linewidth]{figures/wdm_orthogonality_decorrelation.pdf}
+  \includegraphics[width=0.95\linewidth]{figures/wdm_orthogonality_decorrelation.pdf}
   \caption{\textbf{Basis orthogonality and noise correlations.}
   All four panels use $N_t=N_f=8$ and $A=1/3$. The packed indices $\alpha,\beta$ each follow the ordering $jN_f+m$ in Eq.~\protect\eqref{eq:packing}. Grid lines separate blocks of $N_f$ coefficients.
   \textbf{(a)} The Gram matrix of the packed atoms and \textbf{(b)} the Fourier completeness relation both give the identity to machine precision.
@@ -356,7 +354,7 @@ In Sec.~\ref{sec:lisa_gb} we use Eq.~\eqref{eq:whittle} for parameter estimation
 
 Figure~\ref{fig:architecture} gives a high-level map of the \package\ package. The primary interface exposes the full forward and inverse transforms through three data types, \texttt{TimeSeries}, \texttt{FrequencySeries} and \texttt{WDM}. Converting between them calls the appropriate numerical kernel for the chosen backend (NumPy, CuPy or JAX).
 
-The Meyer transform returns the packed coefficients of Eq.~\eqref{eq:packing} by default. For a single time series, \texttt{series.to\_wdm(nt=8)} applied to 64 samples produces a \texttt{WDM} object whose \texttt{coeffs} array has shape $(1,8,8)$, including a leading batch axis. The \texttt{grid} property expands this to $(1,8,9)$. The functions \texttt{pack\_wdm} and \texttt{unpack\_wdm} convert between the two layouts. Band-limited routines allow the transform to be evaluated over a specified subset of contiguous frequency channels, reducing the computational cost when only a portion of the time-frequency plane is needed.
+The Meyer transform returns the packed coefficients of Eq.~\eqref{eq:packing} by default. Band-limited routines allow the transform to be evaluated over a specified subset of contiguous frequency channels, reducing the computational cost when only a portion of the time-frequency plane is needed.
 
 The forward transform uses one length-$N$ real FFT of the time series, one length-$N_t$ transform per interior channel and two length-$N_t/2$ edge transforms. This gives a cost of
 \begin{align}
@@ -364,7 +362,7 @@ The forward transform uses one length-$N$ real FFT of the time series, one lengt
 \end{align}
 which is asymptotically $\mathcal{O}(N \log N)$ because $N=N_tN_f$ and $N_t \leq N$. The inverse transform assembles the one-sided spectrum and applies an inverse real FFT, with the same asymptotic cost. In both directions, the stored coefficient grid contains $\mathcal{O}(N)$ real numbers, and the temporary working arrays used by the implementation are also linear in $N$, so the overall memory footprint is $\mathcal{O}(N)$.
 
-We validate the implementation using round-trip reconstruction tests. For an input time series $\boldsymbol{x}$, we compute its packed WDM coefficients, apply the inverse transform, and compare the reconstructed series $\hat{\boldsymbol{x}}$ with the original. To check the phase and normalization of each coefficient independently, we also compare the NumPy~\cite{Harris2020NumPy} and JAX~\cite{Bradbury2018JAX} kernels with direct projections onto the basis functions in Eq.~\eqref{eq:gnm_full_discrete} for $(N_t,N_f)=(8,8),(16,8),(12,6),(32,4)$. For constant and alternating-sign inputs (DC and Nyquist), individual basis functions and random signals, we check both reconstruction and conservation of energy. The JAX implementation differentiates through the FFTs, including batched calls.
+We validate the implementation using round-trip reconstruction tests. For an input time series $\boldsymbol{x}$, we compute its packed WDM coefficients, apply the inverse transform, and compare the reconstructed series $\hat{\boldsymbol{x}}$ with the original. To check the phase and normalization of each coefficient independently, we also compare the NumPy~\cite{Harris2020NumPy} and JAX~\cite{Bradbury2018JAX} kernels with direct projections onto the basis functions in Eq.~\eqref{eq:gnm_full_discrete}. For constant and alternating-sign inputs (DC and Nyquist), individual basis functions and random signals, we check both reconstruction and conservation of energy. The JAX implementation differentiates through the FFTs, including batched calls.
 
 \begin{figure*}[tp]
 \centering
@@ -390,17 +388,17 @@ Figure~\ref{fig:runtime_forward} shows timings for \package\ v1.0.0 on a single 
 
 At $N=2^{20}$, a single projection took $42.0$\,ms with NumPy, $36.0$\,ms with JAX on the CPU and $2.04$\,ms with JAX on the GPU, about 20 times faster than NumPy. Below $N\simeq2^{14}$ the two JAX timings are similar, so the GPU helps mainly for long series. We also timed three separate calls ($t_{\rm serial}$) and a single batched call ($t_{\rm batch}$), corresponding to the three time-delay interferometry (TDI) channels $A,E,T$ in Sec.~\ref{sec:lisa_gb}. Batching on the GPU gives a speed-up of up to $3.8$ for short series but makes little difference at $N=2^{20}$, where the three calls took $5.63$\,ms and the batched call $5.32$\,ms.
 
-\subsection{Resolved galactic-binary inference with LISA: frequency-domain versus WDM-domain likelihoods}
+\section{Galactic-binary inference with LISA}
 \label{sec:lisa_gb}
 
-For each of 100 simulated galactic binaries (GBs), we sampled the posterior twice, once with the Fourier Whittle likelihood and once with the WDM Whittle likelihood of Eq.~\eqref{eq:whittle}. Figures~\ref{fig:lisa_gb_corner} and~\ref{fig:lisa_gb_pp} compare these two sets of samples. We used the correlated Gaussian likelihood of Eq.~\eqref{eq:marginal} only for the checks below.
+To test the effect of the WDM Whittle approximation on parameter estimates, we simulated LISA observations of 100 galactic binaries (GBs). We analysed each binary twice, using the Fourier Whittle likelihood and the WDM Whittle likelihood of Eq.~\eqref{eq:whittle}. Figures~\ref{fig:lisa_gb_corner} and~\ref{fig:lisa_gb_pp} compare these two sets of samples. We used the correlated Gaussian likelihood of Eq.~\eqref{eq:marginal} only for the checks below.
 
-Both analyses use the same data, source model and priors. We held the sky position and orientation fixed for each binary.
+Both analyses used the same data, model and priors, with sky position and orientation fixed.
 
-\paragraph{Simulation.}
+\subsection{Simulation}
 For each of the $A,E,T$ channels we simulate approximately eight months of independent stationary noise ($T\simeq253$\,d, $N=131072$ samples at $\Delta t\simeq166.7$\,s) with the LISA TDI~1.5 instrumental spectra of Ref.~\cite{LISACosmologyWorkingGroup:2022kbp}, Eqs.~(4.14), (B.14) and (B.15). We generate the signals with \texttt{jaxgb}~\cite{jaxgb} using equal-arm orbits, and scale the amplitude $A$ of each binary to reach its target signal-to-noise ratio (SNR). A representative realization of the channel-$A$ data is shown in Fig.~\ref{fig:lisa_gb_data}. The injected source parameters are $f_0=1.38599$\,mHz, $\dot f=9.39\times10^{-15}$\,Hz\,s$^{-1}$, $A=1.30\times10^{-22}$, and $\phi_0=1.74$\,rad, with a combined SNR of $20.7$.
 
-\paragraph{Bayesian model.}
+\subsection{Bayesian model}
 We infer $(f_0,\dot f,A,\phi_0)$. To mimic prior localization we centre Gaussian priors on the injected $f_0$ and $\dot f$, with standard deviations $0.32/T$ and $10/T^2$. For numerical conditioning we replace $(A,\phi_0)$ by the Cartesian amplitude coordinates
 \begin{equation}\label{eq:gc_gs}
  g_c=A\cos\phi_0,\qquad g_s=A\sin\phi_0,
@@ -436,12 +434,12 @@ where $c$ ranges over the TDI channels $A,E,T$, all $N_t$ times are used for eac
 \end{minipage}
 \end{figure*}
 
-Both posteriors are sampled with the NumPyro~\cite{phan2019composable} implementation of the No-U-Turn Sampler (NUTS). We use a regularized Hessian estimate of the local metric in standardized coordinates. We use two chains, each with 1500 warmup steps and 1000 retained draws, a target acceptance probability of 0.9 and a maximum tree depth of 10. We run the inference for 100 independent seeds, drawing new source parameters, sky position, orientation, target SNR (uniform in $[20,45]$), and noise realization for each. The chains in the two domains are independent. All 200 fits have split $\hat R<1.03$ for the four sampled coordinates and no divergent transitions. We restarted one fit in which a chain had settled in a secondary mode of negligible posterior weight.
+Both posteriors are sampled with the NumPyro~\cite{phan2019composable} implementation of the No-U-Turn Sampler (NUTS). We use a regularized Hessian estimate of the local metric in standardized coordinates. We use two chains, each with 1500 warmup steps and 1000 retained draws, a target acceptance probability of 0.9 and a maximum tree depth of 10. We run the inference for 100 independent seeds, drawing new source parameters, sky position, orientation, target SNR (uniform in $[20,45]$), and noise realization for each. The chains in the two domains are independent. All 200 final fits have split $\hat R<1.03$ for the four sampled coordinates and no divergent transitions.
 
-\paragraph{Posterior comparison.}
+\subsection{Posterior comparison}
 The two posteriors for one representative seed are overlaid in Figure~\ref{fig:lisa_gb_corner}. The contours overlap closely, as do the probability--probability (PP) curves in Figure~\ref{fig:lisa_gb_pp}. Across the 100 injections and four parameters, the posterior means from the two domains differ by a median of $0.03\sigma$ and by at most $0.2\sigma$, consistent with the finite number of draws. This agreement is expected given the nearly flat noise spectrum across each WDM channel. For all 100 injections and all three TDI channels, the PSD over each retained atom's support differs from its value at the channel centre by less than $0.1\%$. Equation~\eqref{eq:full_cov} gives a maximum absolute correlation of $3.03\times10^{-4}$ between distinct retained coefficients. Since the priors on $f_0$ and $\dot f$ are centred on the injection, the PP plot cannot establish calibration under independent prior draws.
 
-\paragraph{Check against the correlated likelihood.}
+\subsection{Check against the correlated likelihood}
 We compared the log likelihood ratios from Eqs.~\eqref{eq:gb_pixel} and~\eqref{eq:marginal} for the same WDM pixels, relative to the injection. We used Eq.~\eqref{eq:schur} to evaluate the exact likelihood within the selected Fourier band. For each binary we varied one parameter at a time by $\pm0.02/T$ in frequency, $\pm0.10/T^2$ in frequency derivative, $\pm5\%$ in amplitude or $\pm0.05$\,rad in phase. The largest absolute difference across the 800 offsets was $1.42\times10^{-4}$.
 
 We then fixed $f_0$ and $\dot f$ at their injected values and computed the posterior means of $g_c$ and $g_s$ analytically using Eqs.~\eqref{eq:gb_pixel} and~\eqref{eq:marginal}. For each binary we measured the larger of the two absolute differences in units of the corresponding posterior standard deviation $\sigma$ from Eq.~\eqref{eq:marginal}. A tenfold increase in noise power in one Fourier bin between WDM channel centres ($1.385925$\,mHz in channel $A$) raised the median difference from about $2\times10^{-6}\sigma$ to $0.2\sigma$. With the line, the largest difference was $1.8\sigma$. Equation~\eqref{eq:marginal} reproduced the Fourier results in both cases.
@@ -501,27 +499,27 @@ The centres $\pm mh$ of an interior atom are at least $2h$ apart on the frequenc
 \begin{equation}
  S(k)=\sum_{s=-h}^{h-1}\phi_s^2 e^{2\pi i ks/N_t}\,.
 \end{equation}
-Shifting $l=\pm mh+s$ in the two lobes cancels the sign $(-1)^{km}$ from the atoms. Thus for $0<m<N_f$,
+Shifting $l=\pm mh+s$ in the two windows cancels the sign $(-1)^{km}$ from the atoms. Thus for $0<m<N_f$,
 \begin{align}\label{eq:same_gram}
  \langle\tilde g_{nm},\tilde g_{pm}\rangle
  &=\tfrac12(C^*_{nm}C_{pm}+C_{nm}C^*_{pm})S(k).
 \end{align}
-For odd $k$ the two phase products are $+i$ and $-i$ in some order. Their sum vanishes, even though a single lobe can give $S(k)\ne0$. For even $k$ both products equal one. In this case the exponential has period $h$, so
+For odd $k$ the two phase products are $+i$ and $-i$ in some order. Their sum vanishes, even though $S(k)\ne0$. For even $k$ both products equal one. In this case the exponential has period $h$, so
 \begin{align}
  S(k)&=\sum_{s=0}^{h-1}(\phi_s^2+\phi_{s-h}^2)e^{2\pi i ks/N_t}\nonumber\\
  &=\frac1h\sum_{s=0}^{h-1}e^{2\pi i(k/2)s/h}=\delta_{np}\,,
 \end{align}
-where $|k|<N_t$. At a given edge both $n$ and $p$ have the parity of $m$, so $k$ is even. Equation~\eqref{eq:g_edge} gives a single unit-normalized lobe and the same inner product $S(k)=\delta_{np}$.
+where $|k|<N_t$. At a given edge both $n$ and $p$ have the parity of $m$, so $k$ is even. Equation~\eqref{eq:g_edge} gives a single unit-normalized window and the same inner product $S(k)=\delta_{np}$.
 
 \subsection{Different channels}
 
-Any two lobes with centres separated by at least $2h$ on the circle have disjoint support. The only distinct channels that can overlap are therefore $q=m\pm1$. For $q=m+1$ define
+Any two windows with centres separated by at least $2h$ on the circle have disjoint support. The only distinct channels that can overlap are therefore $q=m\pm1$. For $q=m+1$ define
 \begin{equation}
  P_s=\phi_s\phi_{s-h}\,,\qquad F(k)=\sum_{s=0}^{h}P_s e^{2\pi i ks/N_t}\,.
 \end{equation}
 Since $P_{h-s}=P_s$, reflecting the sum gives $F(k)=(-1)^k F^*(k)$. Thus $F(k)$ is real for even $k$ and purely imaginary for odd $k$.
 
-For adjacent channels, the substitutions $l=mh+s$ and $l=-mh-s$ isolate the positive and negative overlaps. The two terms are complex conjugates with a common sign $(-1)^{nm+pq+km}=(-1)^p$. Each edge contributes a single lobe of weight one in place of $1/\sqrt{2}$. Writing $D_{np}^{mq}=\langle\tilde g_{nm},\tilde g_{pq}\rangle$, we obtain
+For adjacent channels, the substitutions $l=mh+s$ and $l=-mh-s$ isolate the positive and negative overlaps. The two terms are complex conjugates with a common sign $(-1)^{nm+pq+km}=(-1)^p$. Each edge contributes a single window of weight one in place of $1/\sqrt{2}$. Writing $D_{np}^{mq}=\langle\tilde g_{nm},\tilde g_{pq}\rangle$, we obtain
 \begin{align}\label{eq:adjacent_gram}
  D_{np}^{m,m+1}&=(-1)^p b_m\,\mathrm{Re}\!\left[C_{nm}^* C_{p,m+1} F(k)\right],\nonumber\\
  b_m&=\frac{1}{\kappa_m\kappa_{m+1}}\,.
@@ -534,13 +532,13 @@ We have proved $\boldsymbol G\boldsymbol G^\dagger=\mathbb I_N$ on the retained 
 
 \subsection{Interior channels}
 
-In Eq.~\eqref{wnm_def} the lobe centred at $mh$ lies strictly between DC and Nyquist for $0<m<N_f$. Denote its contribution by $L_{nm}$. Equation~\eqref{eq:gnm_full_discrete} gives
+In Eq.~\eqref{wnm_def} the window centred at $mh$ lies strictly between DC and Nyquist for $0<m<N_f$. Denote its contribution by $L_{nm}$. Equation~\eqref{eq:gnm_full_discrete} gives
 \begin{align}
  L_{nm}&=\frac{(-1)^{nm}C_{nm}^*}{\sqrt{2}}
  \sum_{l=1}^{N/2-1}X[l]\phi_{l-mh} e^{2\pi i nl/N_t}\nonumber\\
  &=\frac{C_{nm}^*}{\sqrt{2}}\sum_{s=-h}^{h-1}X[mh+s]\phi_s e^{2\pi i ns/N_t}\,.
 \end{align}
-The second line uses $s=l-mh$ and $e^{2\pi i nmh/N_t}=(-1)^{nm}$. Using the reality condition $X[-l]=X[l]^*$ together with the symmetry $\phi_{-s}=\phi_s$, we find that the contribution from the lobe at $-mh$ is the complex conjugate of the first. The boundary terms at $l=0$ and $l=-N/2$ vanish because the window support does not extend to those frequencies for interior channels. We therefore obtain
+The second line uses $s=l-mh$ and $e^{2\pi i nmh/N_t}=(-1)^{nm}$. Using the reality condition $X[-l]=X[l]^*$ together with the symmetry $\phi_{-s}=\phi_s$, we find that the contribution from the window at $-mh$ is the complex conjugate of the first. The boundary terms at $l=0$ and $l=-N/2$ vanish because the window support does not extend to those frequencies for interior channels. We therefore obtain
 \begin{equation}\label{eq:app_wnm_general}
  w_{nm}=L_{nm}+L_{nm}^*=\sqrt{2}\,\mathrm{Re}[C_{nm}^* X_m[n]]\,,
 \end{equation}
@@ -557,7 +555,7 @@ Here $\phi_{-h}=0$ and $X[mh]$ is real. Using the conjugate of the last sum at N
 
 \subsection{The inverse transform}\label{app:inverse_transform}
 
-For $0\le l\le N/2$ only the positive lobe of each interior channel contributes to Eq.~\eqref{eq:inverse_fourier}. At the edges the two coincident windows have already combined into Eq.~\eqref{eq:g_edge}. Let
+For $0\le l\le N/2$ only the positive-frequency window of each interior channel contributes to Eq.~\eqref{eq:inverse_fourier}. At the edges the two coincident windows have already combined into Eq.~\eqref{eq:g_edge}. Let
 \begin{equation}
  z_m[n]=\begin{cases}
  C_{nm}w_{nm}/\sqrt{2},&0<m<N_f,\\
